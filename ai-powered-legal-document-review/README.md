@@ -41,7 +41,7 @@ The app opens in a browser. Choose one of the built-in samples or upload support
 & $python -m pytest -q
 ```
 
-Tests run locally without Azure credentials and enforce 100% line and branch coverage for the Streamlit app and `legal_review` package. The 53 tests include parser, mixed-upload, multi-report export, topic normalization, Azure status/risk normalization, and mocked UI scenarios.
+Tests run locally without Azure credentials and enforce 100% line and branch coverage for the Streamlit app and `legal_review` package. The 55 tests include parser, mixed-upload, multi-report export, topic normalization, Azure status/risk normalization, and green/red/neutral UI badges.
 
 ## Build the presentation
 

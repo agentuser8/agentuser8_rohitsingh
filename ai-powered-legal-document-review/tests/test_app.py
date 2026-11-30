@@ -97,7 +97,15 @@ def test_app_truncates_long_document_preview(app):
     assert any("Preview truncated" in caption.value for caption in app.caption)
 
 
-def test_app_uses_azure_mode_with_mocked_model(monkeypatch):
+@pytest.mark.parametrize(
+    ("model_status", "expected_class"),
+    [
+        ("Compliant", "compliant"),
+        ("Non-compliant", "non-compliant"),
+        ("Unclear", "review"),
+    ],
+)
+def test_app_uses_azure_mode_with_mocked_model(monkeypatch, model_status, expected_class):
     class FakeAzureChat:
         def ask_json(self, system_prompt, user_prompt):
             if "document analysis assistant" in system_prompt:
@@ -108,7 +116,7 @@ def test_app_uses_azure_mode_with_mocked_model(monkeypatch):
                     "missing_clauses": ["payment"],
                     "unclear_clauses": [],
                 }
-            return {"status": "Non-compliant", "explanation": "Grounded explanation.", "risk": "High"}
+            return {"status": model_status, "explanation": "Grounded explanation.", "risk": "High"}
 
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "")
     monkeypatch.setenv("AZURE_OPENAI_API_KEY", "")
@@ -123,7 +131,7 @@ def test_app_uses_azure_mode_with_mocked_model(monkeypatch):
     assert any("Azure AI + local RAG" in item.value for item in app.markdown)
     assert any("No recognized clauses" in item.value for item in app.info)
     assert any(metric.label == "Priority reviews" and str(metric.value) == "1" for metric in app.metric)
-    assert any("model-assessment--non-compliant" in item.value for item in app.markdown)
+    assert any(f"model-assessment--{expected_class}" in item.value for item in app.markdown)
     assert not app.exception
 
 
