@@ -18,6 +18,7 @@ def test_workflow_extracts_clauses_and_cites_retrieved_rules():
     findings = {item["topic"]: item for item in report["compliance_findings"]}
 
     assert "payment" in {item["name"] for item in report["clauses"]}
+    assert report["document"]["source_filename"] == sample.name
     assert "governing_law" in report["missing_clauses"]
     assert findings["governing_law"]["references"][0]["id"] == "FR-005"
     assert "not legal advice" in report["disclaimer"].lower()

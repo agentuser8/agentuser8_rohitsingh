@@ -83,6 +83,7 @@ def test_all_builtin_sample_documents_parse():
 
     assert len(sample_paths) == 5
     assert len(documents) == 5
+    assert {document.source_filename for document in documents} == {path.name for path in sample_paths}
 
 
 def test_parse_pdf_upload():

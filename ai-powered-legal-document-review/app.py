@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+from collections import Counter
 from pathlib import Path
 
 import streamlit as st
@@ -142,7 +143,19 @@ if reports:
     st.markdown(f'<p class="agent-line">Workflow: Document Analysis Agent → Legal Compliance Agent · {st.session_state["review_mode"]}</p>', unsafe_allow_html=True)
     report_index = 0
     if len(reports) > 1:
-        report_index = st.selectbox("Report", range(len(reports)), format_func=lambda index: reports[index]["document"]["title"])
+        base_labels = [
+            f"{item['document']['title']} · {item['document']['source_filename']}"
+            for item in reports
+        ]
+        label_counts = Counter(base_labels)
+        report_labels = [
+            f"{label} · Record {reports[index]['document']['id']} ({index + 1})"
+            if label_counts[label] > 1
+            else label
+            for index, label in enumerate(base_labels)
+        ]
+        selected_report = st.selectbox("Report", report_labels)
+        report_index = report_labels.index(selected_report)
     report = reports[report_index]
     findings = report["compliance_findings"]
     high_priority = sum(item["risk"] in PRIORITY_RISKS for item in findings)

@@ -74,19 +74,40 @@ def test_app_keeps_valid_files_when_another_upload_is_invalid(app):
 
 
 def test_app_selects_between_multiple_uploaded_documents(app):
-    payload = [
-        {"title": "First agreement", "content": "Payment is due within 30 days."},
-        {"title": "Second agreement", "content": "Confidential information must be protected."},
-    ]
     app.segmented_control[0].set_value("Upload files").run(timeout=30)
-    app.file_uploader[0].upload("batch.json", json.dumps(payload).encode(), "application/json").run(timeout=30)
+    first = {"title": "Same agreement", "content": "Payment is due within 30 days."}
+    second = {"title": "Same agreement", "content": "Confidential information must be protected."}
+    app.file_uploader[0].set_value([
+        ("payment.json", json.dumps(first).encode(), "application/json"),
+        ("confidentiality.json", json.dumps(second).encode(), "application/json"),
+    ]).run(timeout=30)
     app.button[0].click().run(timeout=30)
 
     assert any("Review complete for 2 document(s)." in status.value for status in app.success)
     assert len(app.selectbox) == 1
     assert any(button.label == "Download all reports (.zip)" for button in app.download_button)
-    app.selectbox[0].set_value(1).run(timeout=30)
-    assert any(heading.value == "Second agreement" for heading in app.subheader)
+    assert app.selectbox[0].options == [
+        "Same agreement · payment.json",
+        "Same agreement · confidentiality.json",
+    ]
+    app.selectbox[0].set_value("Same agreement · confidentiality.json").run(timeout=30)
+    assert app.selectbox[0].value == "Same agreement · confidentiality.json"
+
+
+def test_app_disambiguates_repeated_titles_from_same_file(app):
+    app.segmented_control[0].set_value("Upload files").run(timeout=30)
+    records = [
+        {"title": "Repeated agreement", "content": "Payment is due within 30 days."},
+        {"title": "Repeated agreement", "content": "Termination requires written notice."},
+    ]
+    content = "\n".join(json.dumps(record) for record in records).encode()
+    app.file_uploader[0].upload("records.jsonl", content, "application/jsonl").run(timeout=30)
+    app.button[0].click().run(timeout=30)
+
+    assert app.selectbox[0].options == [
+        "Repeated agreement · records.jsonl · Record records-1 (1)",
+        "Repeated agreement · records.jsonl · Record records-2 (2)",
+    ]
 
 
 def test_app_truncates_long_document_preview(app):

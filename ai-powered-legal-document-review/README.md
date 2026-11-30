@@ -10,6 +10,7 @@ A training capstone that analyzes synthetic legal documents, retrieves fictional
 - Streamlit interface accepts `.md`, `.json`, `.jsonl`, `.pdf`, and `.docx`, and exports Markdown or JSON reports.
 - Mixed uploads keep readable documents and show a warning for each file that could not be parsed.
 - Multi-document reviews can be downloaded together as a ZIP containing a Markdown and JSON report per document.
+- Batch report choices include the source filename; repeated titles from the same file are distinguished by record ID.
 - Five built-in synthetic examples cover all supported formats: service agreement, mutual NDA, purchase terms, consulting agreement, and equipment services agreement.
 - Local mode runs without credentials. Optional Azure mode uses the lab's `gpt-4.1-mini` deployment.
 
@@ -41,7 +42,7 @@ The app opens in a browser. Choose one of the built-in samples or upload support
 & $python -m pytest -q
 ```
 
-Tests run locally without Azure credentials and enforce 100% line and branch coverage for the Streamlit app and `legal_review` package. The 55 tests include parser, mixed-upload, multi-report export, topic normalization, Azure status/risk normalization, and green/red/neutral UI badges.
+Tests run locally without Azure credentials and enforce 100% line and branch coverage for the Streamlit app and `legal_review` package. The 56 tests include parser, mixed-upload, filename-aware report selection, multi-report export, topic normalization, Azure status/risk normalization, and green/red/neutral UI badges.
 
 ## Build the presentation
 

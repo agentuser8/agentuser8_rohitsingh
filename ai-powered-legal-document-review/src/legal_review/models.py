@@ -7,3 +7,4 @@ class LegalDocument:
     title: str
     document_type: str
     content: str
+    source_filename: str = ""

@@ -28,6 +28,7 @@ class LegalReviewWorkflow:
                 "title": document.title,
                 "declared_type": document.document_type,
                 "analyzed_type": analysis["document_type"],
+                "source_filename": document.source_filename or document.document_id,
             },
             "summary": analysis["summary"],
             "clauses": analysis["clauses"],

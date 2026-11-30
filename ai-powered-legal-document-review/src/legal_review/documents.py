@@ -28,7 +28,7 @@ def _document_from_payload(payload: Any, index: int, filename: str) -> LegalDocu
     title = str(payload.get("title") or payload.get("name") or f"Document {index}")
     document_id = str(payload.get("document_id") or payload.get("id") or f"{Path(filename).stem}-{index}")
     document_type = str(payload.get("document_type") or payload.get("type") or "Unspecified")
-    return LegalDocument(document_id, title, document_type, content.strip())
+    return LegalDocument(document_id, title, document_type, content.strip(), filename)
 
 
 def _parse_pdf(filename: str, raw: bytes) -> LegalDocument:
@@ -42,7 +42,7 @@ def _parse_pdf(filename: str, raw: bytes) -> LegalDocument:
 
     if not content:
         raise ValueError("No selectable text was found in the PDF. Scanned or image-only PDFs require OCR.")
-    return LegalDocument(Path(filename).stem, title, "Unspecified", content)
+    return LegalDocument(Path(filename).stem, title, "Unspecified", content, filename)
 
 
 def _parse_docx(filename: str, raw: bytes) -> LegalDocument:
@@ -61,7 +61,7 @@ def _parse_docx(filename: str, raw: bytes) -> LegalDocument:
 
     if not content:
         raise ValueError("No text was found in the DOCX document.")
-    return LegalDocument(Path(filename).stem, title, "Unspecified", content)
+    return LegalDocument(Path(filename).stem, title, "Unspecified", content, filename)
 
 
 def parse_documents(filename: str, raw: bytes) -> list[LegalDocument]:
@@ -83,7 +83,7 @@ def parse_documents(filename: str, raw: bytes) -> list[LegalDocument]:
         type_match = re.search(r"^Document type:\s*(.+)$", text, flags=re.IGNORECASE | re.MULTILINE)
         title = match.group(1).strip() if match else Path(filename).stem
         document_type = type_match.group(1).strip() if type_match else "Unspecified"
-        return [LegalDocument(Path(filename).stem, title, document_type, text)]
+        return [LegalDocument(Path(filename).stem, title, document_type, text, filename)]
 
     if suffix == ".json":
         payload = json.loads(text)
