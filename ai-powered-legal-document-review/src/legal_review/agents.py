@@ -18,10 +18,45 @@ CLAUSE_PATTERNS = {
 }
 EXPECTED_CLAUSES = ("confidentiality", "payment", "termination", "liability", "governing_law")
 UNCLEAR_TERMS = ("reasonable", "promptly", "as applicable", "best efforts", "appropriate", "material")
+REFERENCE_TOPIC_ALIASES = {
+    "fees and payment": "payment",
+    "payment terms": "payment",
+    "limitation of liability": "liability",
+    "indemnification": "liability",
+    "indemnity": "liability",
+    "data handling": "data_protection",
+    "dispute resolution": "governing_law",
+}
 
 
 def _sentences(text: str) -> list[str]:
     return [part.strip(" \t\r\n#*-") for part in re.split(r"(?<=[.!?])\s+|\n+", text) if part.strip(" \t\r\n#*-")]
+
+
+def _reference_topic(topic: str, known_topics: set[str]) -> str | None:
+    normalized = re.sub(r"[^a-z0-9]+", " ", topic.lower()).strip()
+    candidate = REFERENCE_TOPIC_ALIASES.get(normalized, normalized.replace(" ", "_"))
+    return candidate if candidate in known_topics else None
+
+
+def _model_assessment(value: str) -> str:
+    normalized = re.sub(r"[^a-z]+", " ", value.casefold()).strip()
+    if normalized.startswith(("non compliant", "not compliant")):
+        return "Non-compliant"
+    if normalized.startswith("compliant"):
+        return "Compliant"
+    return "Needs human review"
+
+
+def _model_risk(value: str) -> str:
+    normalized = value.strip().casefold()
+    if normalized.startswith(("high", "critical", "elevated", "urgent")):
+        return "High"
+    if normalized.startswith(("medium", "moderate")):
+        return "Medium"
+    if normalized.startswith("low"):
+        return "Low"
+    return "Review"
 
 
 class DocumentAnalysisAgent:
@@ -81,35 +116,48 @@ class LegalComplianceAgent:
         self.llm = llm
 
     def evaluate(self, analysis: dict) -> list[dict]:
-        clauses_by_name = {item["name"]: item["text"] for item in analysis["clauses"]}
-        topics = list(dict.fromkeys([*clauses_by_name, *analysis["missing_clauses"]]))
+        known_topics = {reference["topic"] for reference in self.retriever.references}
+        clauses_by_topic = {}
+        for clause in analysis["clauses"]:
+            topic = _reference_topic(clause["name"], known_topics)
+            if topic:
+                clauses_by_topic.setdefault(topic, []).append(clause["text"])
+        clauses_by_topic = {topic: " ".join(texts) for topic, texts in clauses_by_topic.items()}
+        missing_topics = [
+            topic
+            for name in analysis["missing_clauses"]
+            if (topic := _reference_topic(name, known_topics)) is not None
+        ]
+        topics = list(dict.fromkeys([*clauses_by_topic, *missing_topics]))
         findings = []
         for topic in topics:
-            clause_text = clauses_by_name.get(topic, "")
+            clause_text = clauses_by_topic.get(topic, "")
             references = self.retriever.retrieve(f"{topic.replace('_', ' ')} {clause_text}", top_k=2)
             reference = next((item for item in references if item.get("topic") == topic), None)
-            if not reference and references:
-                reference = references[0]
             if not reference:
                 continue
 
             if self.llm:
                 assessment = self.llm.ask_json(
                     "You are a compliance review assistant, not a lawyer. Use only the fictional reference provided. "
-                    "Return JSON keys status, explanation, recommendation, risk. Do not claim legal compliance.",
+                    "Return JSON keys status, explanation, recommendation, risk. Never make a legal compliance determination; "
+                    "status must be 'Compliant', 'Non-compliant', or 'Needs human review'; risk must be High, Medium, or Low.",
                     f"Topic: {topic}\nClause text: {clause_text or '[No clause found]'}\n"
                     f"Fictional reference {reference['id']}: {reference['guidance']}",
                 )
-                status = str(assessment.get("status", "Needs human review"))
+                model_status = _model_assessment(str(assessment.get("status", "")))
+                status = "Needs human review"
                 explanation = str(assessment.get("explanation", "Compare the clause with the fictional reference."))
+                risk = _model_risk(str(assessment.get("risk", "")))
                 recommendation = str(assessment.get("recommendation", reference["recommendation"]))
-                risk = str(assessment.get("risk", "Review"))
             elif clause_text:
+                model_status = None
                 status = "Present; verify scope"
                 explanation = "A related clause was found. Its scope has not been legally validated."
                 recommendation = reference["recommendation"]
                 risk = "Review"
             else:
+                model_status = None
                 status = "Potential gap"
                 explanation = f"No {topic.replace('_', ' ')} clause was detected in the document."
                 recommendation = reference["recommendation"]
@@ -118,6 +166,7 @@ class LegalComplianceAgent:
             findings.append({
                 "topic": topic,
                 "status": status,
+                "model_assessment": model_status,
                 "explanation": explanation,
                 "risk": risk,
                 "recommendation": recommendation,

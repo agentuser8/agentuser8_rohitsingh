@@ -105,10 +105,10 @@ def test_app_uses_azure_mode_with_mocked_model(monkeypatch):
                     "summary": "Model summary.",
                     "document_type": "Synthetic contract",
                     "clauses": [],
-                    "missing_clauses": [],
+                    "missing_clauses": ["payment"],
                     "unclear_clauses": [],
                 }
-            return {"status": "Model reviewed", "explanation": "Grounded explanation."}
+            return {"status": "Non-compliant", "explanation": "Grounded explanation.", "risk": "High"}
 
     monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "")
     monkeypatch.setenv("AZURE_OPENAI_API_KEY", "")
@@ -121,6 +121,35 @@ def test_app_uses_azure_mode_with_mocked_model(monkeypatch):
 
     assert any("Review complete" in item.value for item in app.success)
     assert any("Azure AI + local RAG" in item.value for item in app.markdown)
+    assert any("No recognized clauses" in item.value for item in app.info)
+    assert any(metric.label == "Priority reviews" and str(metric.value) == "1" for metric in app.metric)
+    assert any("model-assessment--non-compliant" in item.value for item in app.markdown)
+    assert not app.exception
+
+
+def test_app_handles_review_with_no_grounded_findings(monkeypatch):
+    class NoFindingAzureChat:
+        def ask_json(self, system_prompt, user_prompt):
+            if "document analysis assistant" in system_prompt:
+                return {
+                    "summary": "Synthetic document summary.",
+                    "document_type": "Synthetic memo",
+                    "clauses": [],
+                    "missing_clauses": [],
+                    "unclear_clauses": [],
+                }
+            raise AssertionError("No compliance call is expected without a supported topic.")
+
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "")
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "")
+    monkeypatch.setenv("AZURE_AI_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("AZURE_AI_KEY", "test-key")
+    monkeypatch.setattr("legal_review.llm.AzureChat.from_env", classmethod(lambda cls: NoFindingAzureChat()))
+
+    app = AppTest.from_file(str(APP_PATH)).run(timeout=30)
+    app.button[0].click().run(timeout=30)
+
+    assert any("Review complete" in item.value for item in app.success)
     assert any("No recognized clauses" in item.value for item in app.info)
     assert not app.exception
 

@@ -16,11 +16,21 @@ class StubLLM:
 
 
 class StubRetriever:
-    def __init__(self, references):
+    def __init__(self, references, retrieved=None):
         self.references = references
+        self.results = references if retrieved is None else retrieved
 
     def retrieve(self, query, top_k=2):
-        return self.references[:top_k]
+        return self.results[:top_k]
+
+
+class TopicRetriever(StubRetriever):
+    def retrieve(self, query, top_k=2):
+        return [
+            reference
+            for reference in self.results
+            if reference["topic"].replace("_", " ") in query.lower()
+        ][:top_k]
 
 
 def test_local_analysis_detects_clause_topics_and_ambiguity_signals():
@@ -95,7 +105,7 @@ def test_model_analysis_defaults_missing_fields():
     }
 
 
-def test_compliance_fallback_uses_first_reference_for_unknown_topic():
+def test_compliance_skips_unknown_topics_instead_of_citing_unrelated_references():
     reference = {
         "id": "FR-X", "title": "Fictional General Rule", "topic": "other_topic",
         "guidance": "Test guidance.", "recommendation": "Review the wording.", "score": 0.3,
@@ -108,13 +118,32 @@ def test_compliance_fallback_uses_first_reference_for_unknown_topic():
 
     findings = agent.evaluate(analysis)
 
-    assert [finding["status"] for finding in findings] == ["Present; verify scope", "Potential gap"]
-    assert all(finding["references"][0]["id"] == "FR-X" for finding in findings)
+    assert findings == []
+
+
+def test_compliance_maps_known_model_topic_aliases_and_deduplicates():
+    references = [
+        {"id": "FR-001", "title": "Payment", "topic": "payment", "guidance": "Payment rule.", "recommendation": "Review payment terms.", "score": 0.8},
+        {"id": "FR-005", "title": "Governing law", "topic": "governing_law", "guidance": "Dispute rule.", "recommendation": "Review jurisdiction.", "score": 0.7},
+    ]
+    agent = LegalComplianceAgent(StubRetriever(references))
+
+    findings = agent.evaluate({
+        "clauses": [{"name": "Fees And Payment", "text": "Invoices are due monthly."}],
+        "missing_clauses": ["Payment Terms", "Dispute Resolution", "Service Schedule"],
+    })
+
+    assert [finding["topic"] for finding in findings] == ["payment", "governing_law"]
+    assert [finding["references"][0]["id"] for finding in findings] == ["FR-001", "FR-005"]
 
 
 def test_compliance_skips_topics_without_references():
-    agent = LegalComplianceAgent(StubRetriever([]))
-    findings = agent.evaluate({"clauses": [{"name": "unknown", "text": "Text."}], "missing_clauses": []})
+    reference = {
+        "id": "FR-001", "title": "Payment", "topic": "payment",
+        "guidance": "Payment guidance.", "recommendation": "Review terms.", "score": 0.1,
+    }
+    agent = LegalComplianceAgent(StubRetriever([reference], retrieved=[]))
+    findings = agent.evaluate({"clauses": [{"name": "payment", "text": "Payment terms."}], "missing_clauses": []})
     assert findings == []
 
 
@@ -125,10 +154,11 @@ def test_model_compliance_uses_model_fields_and_defaults():
     }
     agent = LegalComplianceAgent(
         StubRetriever([reference]),
-        StubLLM({"status": "Flagged", "explanation": "Model explanation.", "recommendation": "Model action.", "risk": "High"}),
+        StubLLM({"status": "Non-compliant", "explanation": "Model explanation.", "recommendation": "Model action.", "risk": "High"}),
     )
     findings = agent.evaluate({"clauses": [{"name": "payment", "text": "Payment is due."}], "missing_clauses": []})
-    assert findings[0]["status"] == "Flagged"
+    assert findings[0]["status"] == "Needs human review"
+    assert findings[0]["model_assessment"] == "Non-compliant"
     assert findings[0]["explanation"] == "Model explanation."
     assert findings[0]["recommendation"] == "Model action."
     assert findings[0]["risk"] == "High"
@@ -137,9 +167,41 @@ def test_model_compliance_uses_model_fields_and_defaults():
         {"clauses": [{"name": "payment", "text": "Payment is due."}], "missing_clauses": []}
     )[0]
     assert defaults["status"] == "Needs human review"
+    assert defaults["model_assessment"] == "Needs human review"
     assert defaults["explanation"] == "Compare the clause with the fictional reference."
     assert defaults["recommendation"] == reference["recommendation"]
     assert defaults["risk"] == "Review"
+
+
+def test_model_assessments_and_risks_are_normalized():
+    references = [
+        {"id": "FR-001", "title": "Payment", "topic": "payment", "guidance": "Payment.", "recommendation": "Review payment.", "score": 0.9},
+        {"id": "FR-004", "title": "Liability", "topic": "liability", "guidance": "Liability.", "recommendation": "Review liability.", "score": 0.8},
+        {"id": "FR-005", "title": "Governing law", "topic": "governing_law", "guidance": "Governing law.", "recommendation": "Review law.", "score": 0.7},
+        {"id": "FR-006", "title": "Data protection", "topic": "data_protection", "guidance": "Data.", "recommendation": "Review data.", "score": 0.6},
+    ]
+    llm = StubLLM(
+        {"status": "Compliant", "risk": "Medium"},
+        {"status": "non-compliant", "risk": "Critical"},
+        {"status": "Partial compliance", "risk": "Low"},
+        {"status": "unclear", "risk": "Unspecified"},
+    )
+    agent = LegalComplianceAgent(TopicRetriever(references), llm)
+    findings = agent.evaluate({
+        "clauses": [
+            {"name": "payment", "text": "Pay within 30 days."},
+            {"name": "liability", "text": "Liability is limited."},
+            {"name": "governing_law", "text": "Cedar District law applies."},
+            {"name": "data_protection", "text": "Data is protected."},
+        ],
+        "missing_clauses": [],
+    })
+
+    assert [finding["model_assessment"] for finding in findings] == [
+        "Compliant", "Non-compliant", "Needs human review", "Needs human review",
+    ]
+    assert [finding["status"] for finding in findings] == ["Needs human review"] * 4
+    assert [finding["risk"] for finding in findings] == ["Medium", "High", "Low", "Review"]
 
 
 def test_real_retriever_returns_no_results_for_unrelated_query():

@@ -41,7 +41,7 @@ The app opens in a browser. Choose one of the built-in samples or upload support
 & $python -m pytest -q
 ```
 
-Tests run locally without Azure credentials and enforce 100% line and branch coverage for the Streamlit app and `legal_review` package. The 50 tests include parser, mixed-upload, multi-report export, and mocked Azure scenarios.
+Tests run locally without Azure credentials and enforce 100% line and branch coverage for the Streamlit app and `legal_review` package. The 53 tests include parser, mixed-upload, multi-report export, topic normalization, Azure status/risk normalization, and mocked UI scenarios.
 
 ## Build the presentation
 
@@ -77,6 +77,8 @@ screenshots/            application and VS Code screenshots
 - Use synthetic documents and fictional rules only; never upload confidential or real client documents.
 - PDF parsing extracts selectable text only; OCR is not included.
 - Retrieved rules are fictional training references, not statements of real law.
+- Azure model assessments are labeled for human review, and findings are only emitted when a matching fictional reference is retrieved.
+- AI assessment badges are color-coded; the priority metric counts normalized High/Critical risk values and local elevated-review findings.
 - Automated extraction can miss clauses or misread context. Findings require qualified human review.
 - The application does not provide legal advice or determine actual legal compliance.
 - Do not place API keys in source code, screenshots, reports, or version control.

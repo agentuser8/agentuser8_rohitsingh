@@ -30,6 +30,10 @@ st.markdown(
     div[data-testid="stMetric"] { background: white; border: 1px solid var(--line); border-radius: 6px; padding: 14px; }
     .stButton button[kind="primary"] { background: var(--teal); border-color: var(--teal); }
     .stButton button[kind="primary"]:hover { background: #115f54; border-color: #115f54; }
+    .model-assessment { display: inline-block; margin: .15rem 0 .45rem; padding: .2rem .5rem; border: 1px solid; border-radius: 4px; font-size: .85rem; font-weight: 650; }
+    .model-assessment--compliant { color: #176b3a; background: #e9f5ed; border-color: #9acbaa; }
+    .model-assessment--non-compliant { color: #a1262e; background: #fae9e9; border-color: #e0a1a4; }
+    .model-assessment--review { color: #765900; background: #fff5d8; border-color: #e3cf83; }
     div[data-testid="stDownloadButton"] button { border-color: var(--teal); color: var(--teal); }
     .disclaimer { border-left: 3px solid var(--coral); padding: .6rem .9rem; color: var(--muted); background: white; }
     </style>
@@ -139,7 +143,7 @@ if reports:
         report_index = st.selectbox("Report", range(len(reports)), format_func=lambda index: reports[index]["document"]["title"])
     report = reports[report_index]
     findings = report["compliance_findings"]
-    high_priority = sum(item["risk"] == "Elevated review priority" for item in findings)
+    high_priority = sum(item["risk"] in {"High", "Critical", "Elevated review priority"} for item in findings)
     metrics = st.columns(4)
     metrics[0].metric("Clauses found", len(report["clauses"]))
     metrics[1].metric("Potential gaps", len(report["missing_clauses"]))
@@ -169,6 +173,16 @@ if reports:
             for item in findings:
                 label = f"{item['topic'].replace('_', ' ').title()} · {item['status']}"
                 with st.expander(label, expanded=item["status"] == "Potential gap"):
+                    if item.get("model_assessment"):
+                        assessment_class = {
+                            "Compliant": "compliant",
+                            "Non-compliant": "non-compliant",
+                        }.get(item["model_assessment"], "review")
+                        st.markdown(
+                            f'<span class="model-assessment model-assessment--{assessment_class}">'
+                            f'AI assessment: {item["model_assessment"]}</span>',
+                            unsafe_allow_html=True,
+                        )
                     st.write(item["explanation"])
                     st.markdown(f"**Risk:** {item['risk']}")
                     st.markdown(f"**Recommendation:** {item['recommendation']}")
