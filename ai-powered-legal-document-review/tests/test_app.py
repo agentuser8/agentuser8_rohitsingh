@@ -55,8 +55,22 @@ def test_app_handles_empty_and_invalid_uploads(app):
     assert len(app.info) == 1
 
     app.file_uploader[0].upload("broken.pdf", b"not a PDF", "application/pdf").run(timeout=30)
-    assert any("Could not read uploaded document" in item.value for item in app.error)
+    assert any("Skipped broken.pdf" in item.value for item in app.warning)
     assert app.button[0].disabled
+
+
+def test_app_keeps_valid_files_when_another_upload_is_invalid(app):
+    app.segmented_control[0].set_value("Upload files").run(timeout=30)
+    app.file_uploader[0].set_value([
+        ("broken.pdf", b"not a PDF", "application/pdf"),
+        ("valid.md", b"# Valid synthetic agreement\n\nPayment is due in 30 days.", "text/markdown"),
+    ]).run(timeout=30)
+
+    assert any("Skipped broken.pdf" in item.value for item in app.warning)
+    assert any("1 document(s) ready for review." in item.value for item in app.caption)
+    assert not app.button[0].disabled
+    app.button[0].click().run(timeout=30)
+    assert any("Review complete for 1 document(s)." in item.value for item in app.success)
 
 
 def test_app_selects_between_multiple_uploaded_documents(app):
@@ -70,6 +84,7 @@ def test_app_selects_between_multiple_uploaded_documents(app):
 
     assert any("Review complete for 2 document(s)." in status.value for status in app.success)
     assert len(app.selectbox) == 1
+    assert any(button.label == "Download all reports (.zip)" for button in app.download_button)
     app.selectbox[0].set_value(1).run(timeout=30)
     assert any(heading.value == "Second agreement" for heading in app.subheader)
 
@@ -107,6 +122,20 @@ def test_app_uses_azure_mode_with_mocked_model(monkeypatch):
     assert any("Review complete" in item.value for item in app.success)
     assert any("Azure AI + local RAG" in item.value for item in app.markdown)
     assert any("No recognized clauses" in item.value for item in app.info)
+    assert not app.exception
+
+
+def test_app_clears_review_when_analysis_mode_changes(monkeypatch):
+    monkeypatch.setenv("AZURE_AI_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("AZURE_AI_KEY", "test-key")
+    app = AppTest.from_file(str(APP_PATH)).run(timeout=30)
+    app.toggle[0].set_value(False).run(timeout=30)
+    app.button[0].click().run(timeout=30)
+    assert app.success
+
+    app.toggle[0].set_value(True).run(timeout=30)
+
+    assert not app.success
     assert not app.exception
 
 

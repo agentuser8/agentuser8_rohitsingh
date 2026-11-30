@@ -8,6 +8,8 @@ A training capstone that analyzes synthetic legal documents, retrieves fictional
 - Legal Compliance Agent retrieves related fictional rules with local TF-IDF search and returns cited review findings.
 - A two-agent workflow assembles summaries, clauses, potential gaps, risks, recommendations, and source references.
 - Streamlit interface accepts `.md`, `.json`, `.jsonl`, `.pdf`, and `.docx`, and exports Markdown or JSON reports.
+- Mixed uploads keep readable documents and show a warning for each file that could not be parsed.
+- Multi-document reviews can be downloaded together as a ZIP containing a Markdown and JSON report per document.
 - Five built-in synthetic examples cover all supported formats: service agreement, mutual NDA, purchase terms, consulting agreement, and equipment services agreement.
 - Local mode runs without credentials. Optional Azure mode uses the lab's `gpt-4.1-mini` deployment.
 
@@ -31,7 +33,7 @@ To enable Azure AI, copy `.env.example` to `.env` and set your own values. Never
 & $python -m streamlit run app.py
 ```
 
-The app opens in a browser. Choose one of the built-in samples or upload supported files, then select **Run review**. The sample documents and the data under `data/` are synthetic. PDFs must contain selectable text; scanned/image-only PDFs need OCR before upload.
+The app opens in a browser. Choose one of the built-in samples or upload supported files, then select **Run review**. In a mixed upload, readable documents remain available while invalid files are listed with warnings. For multiple reviewed documents, use the ZIP download to export all reports together. The sample documents and the data under `data/` are synthetic. PDFs must contain selectable text; scanned/image-only PDFs need OCR before upload.
 
 ## Test
 
@@ -39,7 +41,7 @@ The app opens in a browser. Choose one of the built-in samples or upload support
 & $python -m pytest -q
 ```
 
-Tests run locally without Azure credentials and enforce 100% line and branch coverage for the Streamlit app and `legal_review` package. Azure calls are mocked in tests.
+Tests run locally without Azure credentials and enforce 100% line and branch coverage for the Streamlit app and `legal_review` package. The 50 tests include parser, mixed-upload, multi-report export, and mocked Azure scenarios.
 
 ## Build the presentation
 

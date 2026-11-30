@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import io
+import json
+import re
+import zipfile
 from pathlib import Path
 
 from legal_review.agents import DocumentAnalysisAgent, LegalComplianceAgent
@@ -58,3 +62,19 @@ def report_to_markdown(report: dict) -> str:
     lines.extend(f"- {text}" for text in report["unclear_clauses"])
     lines.extend(["", f"> {report['disclaimer']}"])
     return "\n".join(lines).strip() + "\n"
+
+
+def report_bundle_zip(reports: list[dict]) -> bytes:
+    """Return Markdown and JSON exports for each report in a safe ZIP archive."""
+    bundle = io.BytesIO()
+    with zipfile.ZipFile(bundle, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for index, report in enumerate(reports, start=1):
+            title = str(report["document"].get("title") or "").lower()
+            slug = re.sub(r"[^a-z0-9]+", "-", title).strip("-") or f"document-{index}"
+            stem = f"{index:02d}-{slug}"
+            archive.writestr(f"{stem}.md", report_to_markdown(report))
+            archive.writestr(
+                f"{stem}.json",
+                json.dumps(report, indent=2, ensure_ascii=False),
+            )
+    return bundle.getvalue()

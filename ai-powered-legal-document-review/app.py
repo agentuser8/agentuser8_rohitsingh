@@ -12,7 +12,7 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 from legal_review.documents import parse_documents
 from legal_review.llm import AzureChat
-from legal_review.workflow import LegalReviewWorkflow, report_to_markdown
+from legal_review.workflow import LegalReviewWorkflow, report_bundle_zip, report_to_markdown
 
 st.set_page_config(page_title="Legal Document Review", page_icon="L", layout="wide")
 st.markdown(
@@ -60,7 +60,12 @@ st.markdown(
 
 with st.sidebar:
     st.subheader("Analysis mode")
-    use_azure = st.toggle("Use Azure AI", value=has_azure, disabled=not has_azure)
+    use_azure = st.toggle(
+        "Use Azure AI",
+        value=has_azure,
+        disabled=not has_azure,
+        on_change=lambda: st.session_state.pop("reports", None),
+    )
     if has_azure:
         st.caption("Model: gpt-4.1-mini · Retrieval: local fictional rules")
     else:
@@ -94,12 +99,14 @@ else:
         accept_multiple_files=True,
         on_change=lambda: st.session_state.pop("reports", None),
     )
-    try:
-        for upload in uploads or []:
+    upload_errors = []
+    for upload in uploads or []:
+        try:
             documents.extend(parse_documents(upload.name, upload.getvalue()))
-    except ValueError as error:
-        st.error(f"Could not read uploaded document: {error}")
-        documents = []
+        except ValueError as error:
+            upload_errors.append((upload.name, str(error)))
+    for filename, error in upload_errors:
+        st.warning(f"Skipped {filename}: {error}")
     if documents:
         st.caption(f"{len(documents)} document(s) ready for review.")
 
@@ -169,12 +176,20 @@ if reports:
         if report["missing_clauses"]:
             st.markdown("**Missing clause topics:** " + ", ".join(topic.replace("_", " ") for topic in report["missing_clauses"]))
 
-    export_left, export_right = st.columns(2)
+    export_columns = st.columns(3 if len(reports) > 1 else 2)
     markdown_report = report_to_markdown(report)
-    with export_left:
+    with export_columns[0]:
         st.download_button("Download Markdown report", markdown_report, file_name="legal-review-report.md", mime="text/markdown")
-    with export_right:
+    with export_columns[1]:
         st.download_button("Download JSON report", json.dumps(report, indent=2), file_name="legal-review-report.json", mime="application/json")
+    if len(reports) > 1:
+        with export_columns[2]:
+            st.download_button(
+                "Download all reports (.zip)",
+                report_bundle_zip(reports),
+                file_name="legal-review-reports.zip",
+                mime="application/zip",
+            )
     st.markdown(f'<p class="disclaimer">{report["disclaimer"]}</p>', unsafe_allow_html=True)
 else:
     st.info("Choose a built-in sample or upload synthetic legal documents, then run the review.")

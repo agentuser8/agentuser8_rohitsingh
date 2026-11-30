@@ -1,7 +1,10 @@
+import json
+import zipfile
+from io import BytesIO
 from pathlib import Path
 
 from legal_review.documents import parse_documents
-from legal_review.workflow import LegalReviewWorkflow, report_to_markdown
+from legal_review.workflow import LegalReviewWorkflow, report_bundle_zip, report_to_markdown
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,3 +22,43 @@ def test_workflow_extracts_clauses_and_cites_retrieved_rules():
     assert findings["governing_law"]["references"][0]["id"] == "FR-005"
     assert "not legal advice" in report["disclaimer"].lower()
     assert "Fictional Governing Law Standard" in report_to_markdown(report)
+
+
+def test_report_bundle_contains_sanitized_unique_markdown_and_json_files():
+    report = {
+        "document": {"title": "../../Agreement: One", "analyzed_type": "Synthetic"},
+        "summary": "Synthetic summary.",
+        "clauses": [],
+        "missing_clauses": [],
+        "compliance_findings": [],
+        "unclear_clauses": [],
+        "disclaimer": "Synthetic test only.",
+    }
+    bundle = report_bundle_zip([report, report])
+
+    with zipfile.ZipFile(BytesIO(bundle)) as archive:
+        names = archive.namelist()
+        assert names == [
+            "01-agreement-one.md",
+            "01-agreement-one.json",
+            "02-agreement-one.md",
+            "02-agreement-one.json",
+        ]
+        assert "Synthetic summary." in archive.read(names[0]).decode("utf-8")
+        assert json.loads(archive.read(names[1]))["document"]["title"] == "../../Agreement: One"
+
+
+def test_report_bundle_supports_empty_title_and_empty_report_list():
+    report = {
+        "document": {"title": "", "analyzed_type": "Synthetic"},
+        "summary": "Summary.",
+        "clauses": [],
+        "missing_clauses": [],
+        "compliance_findings": [],
+        "unclear_clauses": [],
+        "disclaimer": "Synthetic test only.",
+    }
+    with zipfile.ZipFile(BytesIO(report_bundle_zip([report]))) as archive:
+        assert archive.namelist() == ["01-document-1.md", "01-document-1.json"]
+    with zipfile.ZipFile(BytesIO(report_bundle_zip([]))) as archive:
+        assert archive.namelist() == []
