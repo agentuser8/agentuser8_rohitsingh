@@ -68,6 +68,7 @@ def test_app_keeps_valid_files_when_another_upload_is_invalid(app):
 
     assert any("Skipped broken.pdf" in item.value for item in app.warning)
     assert any("1 document(s) ready for review." in item.value for item in app.caption)
+    assert app.text_area[0].value.startswith("# Valid synthetic agreement")
     assert not app.button[0].disabled
     app.button[0].click().run(timeout=30)
     assert any("Review complete for 1 document(s)." in item.value for item in app.success)
@@ -81,17 +82,24 @@ def test_app_selects_between_multiple_uploaded_documents(app):
         ("payment.json", json.dumps(first).encode(), "application/json"),
         ("confidentiality.json", json.dumps(second).encode(), "application/json"),
     ]).run(timeout=30)
-    app.button[0].click().run(timeout=30)
-
-    assert any("Review complete for 2 document(s)." in status.value for status in app.success)
-    assert len(app.selectbox) == 1
-    assert any(button.label == "Download all reports (.zip)" for button in app.download_button)
     assert app.selectbox[0].options == [
         "Same agreement · payment.json",
         "Same agreement · confidentiality.json",
     ]
     app.selectbox[0].set_value("Same agreement · confidentiality.json").run(timeout=30)
-    assert app.selectbox[0].value == "Same agreement · confidentiality.json"
+    assert "Confidential information" in app.text_area[0].value
+    assert "Payment is due" not in app.text_area[0].value
+    app.button[0].click().run(timeout=30)
+
+    assert any("Review complete for 2 document(s)." in status.value for status in app.success)
+    assert len(app.selectbox) == 2
+    assert any(button.label == "Download all reports (.zip)" for button in app.download_button)
+    assert app.selectbox[1].options == [
+        "Same agreement · payment.json",
+        "Same agreement · confidentiality.json",
+    ]
+    app.selectbox[1].set_value("Same agreement · confidentiality.json").run(timeout=30)
+    assert app.selectbox[1].value == "Same agreement · confidentiality.json"
 
 
 def test_app_disambiguates_repeated_titles_from_same_file(app):
@@ -116,6 +124,7 @@ def test_app_truncates_long_document_preview(app):
     app.file_uploader[0].upload("long.md", content, "text/markdown").run(timeout=30)
 
     assert any("Preview truncated" in caption.value for caption in app.caption)
+    assert len(app.text_area[0].value) == 5000
 
 
 @pytest.mark.parametrize(

@@ -4,6 +4,7 @@ import io
 import json
 import re
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 from legal_review.agents import DocumentAnalysisAgent, LegalComplianceAgent
@@ -79,3 +80,20 @@ def report_bundle_zip(reports: list[dict]) -> bytes:
                 json.dumps(report, indent=2, ensure_ascii=False),
             )
     return bundle.getvalue()
+
+
+def report_dropdown_labels(reports: list[dict]) -> list[str]:
+    base_labels = []
+    for report in reports:
+        document = report["document"]
+        title = str(document.get("title") or document.get("id") or "Untitled document")
+        source_filename = str(document.get("source_filename") or document.get("id") or "Unknown source")
+        base_labels.append(f"{title} · {source_filename}")
+
+    label_counts = Counter(base_labels)
+    return [
+        f"{label} · Record {reports[index]['document'].get('id') or index + 1} ({index + 1})"
+        if label_counts[label] > 1
+        else label
+        for index, label in enumerate(base_labels)
+    ]

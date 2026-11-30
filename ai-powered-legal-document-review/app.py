@@ -13,7 +13,12 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 from legal_review.documents import parse_documents
 from legal_review.llm import AzureChat
-from legal_review.workflow import LegalReviewWorkflow, report_bundle_zip, report_to_markdown
+from legal_review.workflow import (
+    LegalReviewWorkflow,
+    report_bundle_zip,
+    report_dropdown_labels,
+    report_to_markdown,
+)
 
 st.set_page_config(page_title="Legal Document Review", page_icon="L", layout="wide")
 st.markdown(
@@ -118,12 +123,32 @@ else:
         st.caption(f"{len(documents)} document(s) ready for review.")
 
 if documents:
-    with st.expander("Preview selected document text"):
-        for document in documents:
-            st.markdown(f"**{document.title}**")
-            st.text(document.content[:5000])
-            if len(document.content) > 5000:
-                st.caption("Preview truncated. The full extracted text will be reviewed.")
+    st.markdown("#### Document preview")
+    preview_index = 0
+    if len(documents) > 1:
+        preview_reports = [
+            {
+                "document": {
+                    "id": document.document_id,
+                    "title": document.title,
+                    "source_filename": document.source_filename,
+                }
+            }
+            for document in documents
+        ]
+        preview_labels = report_dropdown_labels(preview_reports)
+        selected_preview = st.selectbox("Preview document", preview_labels)
+        preview_index = preview_labels.index(selected_preview)
+    preview_document = documents[preview_index]
+    st.caption(f"{preview_document.source_filename} · {preview_document.document_type}")
+    st.text_area(
+        "Extracted document text",
+        value=preview_document.content[:5000],
+        height=220,
+        disabled=True,
+    )
+    if len(preview_document.content) > 5000:
+        st.caption("Preview truncated at 5,000 characters. The full extracted text will be reviewed.")
 
 st.markdown("### 2. Run analysis")
 if st.button("Run review", type="primary", disabled=not documents):
@@ -143,17 +168,7 @@ if reports:
     st.markdown(f'<p class="agent-line">Workflow: Document Analysis Agent → Legal Compliance Agent · {st.session_state["review_mode"]}</p>', unsafe_allow_html=True)
     report_index = 0
     if len(reports) > 1:
-        base_labels = [
-            f"{item['document']['title']} · {item['document']['source_filename']}"
-            for item in reports
-        ]
-        label_counts = Counter(base_labels)
-        report_labels = [
-            f"{label} · Record {reports[index]['document']['id']} ({index + 1})"
-            if label_counts[label] > 1
-            else label
-            for index, label in enumerate(base_labels)
-        ]
+        report_labels = report_dropdown_labels(reports)
         selected_report = st.selectbox("Report", report_labels)
         report_index = report_labels.index(selected_report)
     report = reports[report_index]
