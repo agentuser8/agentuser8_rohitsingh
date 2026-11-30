@@ -79,6 +79,7 @@ screenshots/            application and VS Code screenshots
 - Retrieved rules are fictional training references, not statements of real law.
 - Azure model assessments are labeled for human review, and findings are only emitted when a matching fictional reference is retrieved.
 - AI assessment badges are color-coded; the priority metric counts normalized High/Critical risk values and local elevated-review findings.
+- High-priority items are marked in the finding title and again inside the expanded review details.
 - Automated extraction can miss clauses or misread context. Findings require qualified human review.
 - The application does not provide legal advice or determine actual legal compliance.
 - Do not place API keys in source code, screenshots, reports, or version control.

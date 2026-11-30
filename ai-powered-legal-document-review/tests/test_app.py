@@ -132,6 +132,8 @@ def test_app_uses_azure_mode_with_mocked_model(monkeypatch, model_status, expect
     assert any("No recognized clauses" in item.value for item in app.info)
     assert any(metric.label == "Priority reviews" and str(metric.value) == "1" for metric in app.metric)
     assert any(f"model-assessment--{expected_class}" in item.value for item in app.markdown)
+    assert any(expander.label.startswith("[HIGH PRIORITY]") for expander in app.expander)
+    assert any("priority-marker" in item.value for item in app.markdown)
     assert not app.exception
 
 

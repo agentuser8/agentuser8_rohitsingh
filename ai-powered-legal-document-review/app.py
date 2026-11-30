@@ -34,6 +34,7 @@ st.markdown(
     .model-assessment--compliant { color: #176b3a; background: #e9f5ed; border-color: #9acbaa; }
     .model-assessment--non-compliant { color: #a1262e; background: #fae9e9; border-color: #e0a1a4; }
     .model-assessment--review { color: #765900; background: #fff5d8; border-color: #e3cf83; }
+    .priority-marker { display: inline-block; margin: .15rem 0 .45rem; padding: .2rem .5rem; border: 1px solid #e0a1a4; border-radius: 4px; color: #a1262e; background: #fae9e9; font-size: .82rem; font-weight: 700; }
     div[data-testid="stDownloadButton"] button { border-color: var(--teal); color: var(--teal); }
     .disclaimer { border-left: 3px solid var(--coral); padding: .6rem .9rem; color: var(--muted); background: white; }
     </style>
@@ -42,6 +43,7 @@ st.markdown(
 )
 
 references_path = PROJECT_ROOT / "data" / "fictional_rules.jsonl"
+PRIORITY_RISKS = {"High", "Critical", "Elevated review priority"}
 sample_documents = {
     "Service agreement (.md)": "sample_service_agreement.md",
     "Mutual NDA (.json)": "sample_nda.json",
@@ -143,7 +145,7 @@ if reports:
         report_index = st.selectbox("Report", range(len(reports)), format_func=lambda index: reports[index]["document"]["title"])
     report = reports[report_index]
     findings = report["compliance_findings"]
-    high_priority = sum(item["risk"] in {"High", "Critical", "Elevated review priority"} for item in findings)
+    high_priority = sum(item["risk"] in PRIORITY_RISKS for item in findings)
     metrics = st.columns(4)
     metrics[0].metric("Clauses found", len(report["clauses"]))
     metrics[1].metric("Potential gaps", len(report["missing_clauses"]))
@@ -171,8 +173,15 @@ if reports:
         st.markdown("#### Compliance review")
         if findings:
             for item in findings:
-                label = f"{item['topic'].replace('_', ' ').title()} · {item['status']}"
+                is_priority = item["risk"] in PRIORITY_RISKS
+                priority_label = "[HIGH PRIORITY] " if is_priority else ""
+                label = f"{priority_label}{item['topic'].replace('_', ' ').title()} · {item['status']}"
                 with st.expander(label, expanded=item["status"] == "Potential gap"):
+                    if is_priority:
+                        st.markdown(
+                            '<span class="priority-marker">HIGH PRIORITY REVIEW</span>',
+                            unsafe_allow_html=True,
+                        )
                     if item.get("model_assessment"):
                         assessment_class = {
                             "Compliant": "compliant",
