@@ -1,0 +1,124 @@
+import json
+from pathlib import Path
+
+import pytest
+from streamlit.testing.v1 import AppTest
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+APP_PATH = PROJECT_ROOT / "app.py"
+DATA_DIR = PROJECT_ROOT / "data"
+SAMPLE_FILES = [
+    ("sample_service_agreement.md", "text/markdown"),
+    ("sample_nda.json", "application/json"),
+    ("sample_documents.jsonl", "application/jsonl"),
+    ("sample_consulting_agreement.pdf", "application/pdf"),
+    ("sample_equipment_services.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+]
+
+
+@pytest.fixture
+def app(monkeypatch):
+    for name in ("AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_DEPLOYMENT"):
+        monkeypatch.setenv(name, "")
+    monkeypatch.setenv("AZURE_AI_ENDPOINT", "<test-endpoint>")
+    monkeypatch.setenv("AZURE_AI_KEY", "<test-key>")
+    return AppTest.from_file(str(APP_PATH)).run(timeout=30)
+
+
+def test_app_initial_state_shows_all_samples_and_empty_review(app):
+    assert not app.exception
+    assert app.segmented_control[0].value == "Built-in sample"
+    assert app.selectbox[0].options == [
+        "Service agreement (.md)",
+        "Mutual NDA (.json)",
+        "Purchase terms (.jsonl)",
+        "Consulting agreement (.pdf)",
+        "Equipment services agreement (.docx)",
+    ]
+    assert len(app.info) == 1
+
+
+@pytest.mark.parametrize("filename, mime_type", SAMPLE_FILES)
+def test_app_uploads_and_reviews_each_supported_format(app, filename, mime_type):
+    app.segmented_control[0].set_value("Upload files").run(timeout=30)
+    app.file_uploader[0].upload(filename, (DATA_DIR / filename).read_bytes(), mime_type).run(timeout=30)
+
+    assert any("1 document(s) ready for review." in caption.value for caption in app.caption)
+    app.button[0].click().run(timeout=30)
+    assert any("Review complete for 1 document(s)." in status.value for status in app.success)
+    assert not app.exception
+
+
+def test_app_handles_empty_and_invalid_uploads(app):
+    app.segmented_control[0].set_value("Upload files").run(timeout=30)
+    assert app.button[0].disabled
+    assert len(app.info) == 1
+
+    app.file_uploader[0].upload("broken.pdf", b"not a PDF", "application/pdf").run(timeout=30)
+    assert any("Could not read uploaded document" in item.value for item in app.error)
+    assert app.button[0].disabled
+
+
+def test_app_selects_between_multiple_uploaded_documents(app):
+    payload = [
+        {"title": "First agreement", "content": "Payment is due within 30 days."},
+        {"title": "Second agreement", "content": "Confidential information must be protected."},
+    ]
+    app.segmented_control[0].set_value("Upload files").run(timeout=30)
+    app.file_uploader[0].upload("batch.json", json.dumps(payload).encode(), "application/json").run(timeout=30)
+    app.button[0].click().run(timeout=30)
+
+    assert any("Review complete for 2 document(s)." in status.value for status in app.success)
+    assert len(app.selectbox) == 1
+    app.selectbox[0].set_value(1).run(timeout=30)
+    assert any(heading.value == "Second agreement" for heading in app.subheader)
+
+
+def test_app_truncates_long_document_preview(app):
+    app.segmented_control[0].set_value("Upload files").run(timeout=30)
+    content = ("# Long synthetic agreement\n\n" + "Long sample clause. " * 400).encode()
+    app.file_uploader[0].upload("long.md", content, "text/markdown").run(timeout=30)
+
+    assert any("Preview truncated" in caption.value for caption in app.caption)
+
+
+def test_app_uses_azure_mode_with_mocked_model(monkeypatch):
+    class FakeAzureChat:
+        def ask_json(self, system_prompt, user_prompt):
+            if "document analysis assistant" in system_prompt:
+                return {
+                    "summary": "Model summary.",
+                    "document_type": "Synthetic contract",
+                    "clauses": [],
+                    "missing_clauses": [],
+                    "unclear_clauses": [],
+                }
+            return {"status": "Model reviewed", "explanation": "Grounded explanation."}
+
+    monkeypatch.setenv("AZURE_OPENAI_ENDPOINT", "")
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", "")
+    monkeypatch.setenv("AZURE_AI_ENDPOINT", "https://example.invalid")
+    monkeypatch.setenv("AZURE_AI_KEY", "test-key")
+    monkeypatch.setattr("legal_review.llm.AzureChat.from_env", classmethod(lambda cls: FakeAzureChat()))
+
+    app = AppTest.from_file(str(APP_PATH)).run(timeout=30)
+    app.button[0].click().run(timeout=30)
+
+    assert any("Review complete" in item.value for item in app.success)
+    assert any("Azure AI + local RAG" in item.value for item in app.markdown)
+    assert any("No recognized clauses" in item.value for item in app.info)
+    assert not app.exception
+
+
+def test_app_reports_review_failures(monkeypatch, app):
+    class FailingWorkflow:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def review(self, document):
+            raise RuntimeError("controlled review failure")
+
+    monkeypatch.setattr("legal_review.workflow.LegalReviewWorkflow", FailingWorkflow)
+    app.button[0].click().run(timeout=30)
+
+    assert any("controlled review failure" in item.value for item in app.error)

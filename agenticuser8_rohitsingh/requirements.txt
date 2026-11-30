@@ -1,0 +1,14 @@
+# Requires Python 3.10 or later.
+
+# Runtime: Azure AI, document parsing, retrieval, and the Streamlit interface.
+openai>=2.0
+python-docx>=1.1
+python-dotenv>=1.0
+python-pptx>=1.0
+pymupdf>=1.24
+scikit-learn>=1.5
+streamlit>=1.40
+
+# Tests and the 100% line/branch coverage gate configured in pytest.ini.
+pytest>=8.3
+pytest-cov>=6.0
